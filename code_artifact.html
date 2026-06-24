@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>전자칠판용 시계 타이머</title>
+  <!-- Tailwind CSS CDN (노션 스타일의 깔끔한 디자인 구현용) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons (심플하고 깔끔한 아이콘 활용) -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700;800&family=Share+Tech+Mono&display=swap');
+    
+    body {
+      font-family: 'Pretendard', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      user-select: none;
+    }
+
+    .digital-font {
+      font-family: 'Share Tech Mono', monospace;
+    }
+
+    /* 10초 남았을 때 빨간색 깜빡임 애니메이션 */
+    @keyframes pulse-red {
+      0%, 100% { color: #ef4444; opacity: 1; }
+      50% { color: #f87171; opacity: 0.4; }
+    }
+
+    .warning-blink {
+      animation: pulse-red 1s infinite;
+    }
+
+    /* 노션 스크롤바 숨기기 */
+    ::-webkit-scrollbar {
+      display: none;
+    }
+  </style>
+  <script>
+    // 테마 설정 (시스템 테마 감지 및 Tailwind 다크모드 바인딩)
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            notionLightBg: '#ffffff',
+            notionDarkBg: '#191919',
+            notionLightCard: '#f1f1ef',
+            notionDarkCard: '#202020',
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-notionLightBg dark:bg-notionDarkBg text-slate-800 dark:text-slate-100 transition-colors duration-300">
+
+  <div class="h-screen w-screen flex flex-col md:flex-row divide-y-2 md:divide-y-0 md:divide-x-2 divide-gray-200 dark:divide-neutral-800">
+    
+    <!-- 왼쪽 구역: 현재 날짜 및 시계 -->
+    <div class="flex-1 flex flex-col justify-center items-center p-6 text-center">
+      <!-- 날짜 영역 -->
+      <div id="date-display" class="text-2xl md:text-3xl lg:text-4xl font-semibold text-slate-500 dark:text-neutral-400 mb-4 tracking-wide">
+        2026년 06월 24일 수요일
+      </div>
+      <!-- 시계 영역 -->
+      <div id="clock-display" class="digital-font text-7xl sm:text-8xl md:text-9xl lg:text-[10rem] font-bold tracking-tight text-slate-800 dark:text-white drop-shadow-sm">
+        15:20:00
+      </div>
+      <!-- 오전/오후 태그 -->
+      <div id="ampm-display" class="mt-4 px-6 py-1.5 rounded-full bg-slate-100 dark:bg-neutral-800 text-lg md:text-xl font-bold tracking-wider text-slate-600 dark:text-neutral-300">
+        오후
+      </div>
+    </div>
+
+    <!-- 오른쪽 구역: 타이머 -->
+    <div class="flex-1 flex flex-col justify-center items-center p-6 relative">
+      
+      <!-- 테마 수동 토글 버튼 (우상단 구석 배치) -->
+      <button onclick="toggleTheme()" class="absolute top-4 right-4 p-2 rounded-lg bg-slate-100 dark:bg-neutral-800 hover:bg-slate-200 dark:hover:bg-neutral-700 transition" title="테마 변경">
+        <i data-lucide="sun" class="hidden dark:block w-5 h-5 text-amber-400"></i>
+        <i data-lucide="moon" class="block dark:hidden w-5 h-5 text-slate-700"></i>
+      </button>
+
+      <!-- 타이머 시간 표시 -->
+      <div id="timer-display" class="digital-font text-8xl sm:text-9xl md:text-[10rem] lg:text-[11rem] font-bold tracking-tighter text-slate-800 dark:text-white mb-6 drop-shadow-sm">
+        05:00
+      </div>
+
+      <!-- 시간 조절 버튼 패널 (설정 모드일 때만 활성화) -->
+      <div id="adjust-panel" class="flex flex-col gap-3 mb-8 w-full max-w-md px-4 transition-all duration-300">
+        <!-- 분 단위 조절 -->
+        <div class="flex items-center justify-between bg-slate-50 dark:bg-neutral-900 p-2.5 rounded-xl border border-slate-200 dark:border-neutral-800">
+          <span class="text-base md:text-lg font-bold ml-2 text-slate-600 dark:text-neutral-400">분 (Min)</span>
+          <div class="flex gap-1.5">
+            <button onclick="adjustTime(-5, 'm')" class="px-3 py-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg hover:bg-slate-300 dark:hover:bg-neutral-700 text-sm font-semibold transition">-5</button>
+            <button onclick="adjustTime(-1, 'm')" class="px-3 py-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg hover:bg-slate-300 dark:hover:bg-neutral-700 text-sm font-semibold transition">-1</button>
+            <button onclick="adjustTime(1, 'm')" class="px-3 py-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg hover:bg-slate-300 dark:hover:bg-neutral-700 text-sm font-semibold transition">+1</button>
+            <button onclick="adjustTime(5, 'm')" class="px-3 py-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg hover:bg-slate-300 dark:hover:bg-neutral-700 text-sm font-semibold transition">+5</button>
+          </div>
+        </div>
+        <!-- 초 단위 조절 -->
+        <div class="flex items-center justify-between bg-slate-50 dark:bg-neutral-900 p-2.5 rounded-xl border border-slate-200 dark:border-neutral-800">
+          <span class="text-base md:text-lg font-bold ml-2 text-slate-600 dark:text-neutral-400">초 (Sec)</span>
+          <div class="flex gap-1.5">
+            <button onclick="adjustTime(-10, 's')" class="px-3 py-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg hover:bg-slate-300 dark:hover:bg-neutral-700 text-sm font-semibold transition">-10</button>
+            <button onclick="adjustTime(-5, 's')" class="px-3 py-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg hover:bg-slate-300 dark:hover:bg-neutral-700 text-sm font-semibold transition">-5</button>
+            <button onclick="adjustTime(5, 's')" class="px-3 py-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg hover:bg-slate-300 dark:hover:bg-neutral-700 text-sm font-semibold transition">+5</button>
+            <button onclick="adjustTime(10, 's')" class="px-3 py-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg hover:bg-slate-300 dark:hover:bg-neutral-700 text-sm font-semibold transition">+10</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 타이머 컨트롤 버튼 -->
+      <div class="flex gap-4 w-full max-w-sm px-4">
+        <button id="btn-start" onclick="toggleTimer()" class="flex-1 py-4 px-6 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white font-bold text-xl md:text-2xl transition shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2">
+          <i data-lucide="play" class="w-6 h-6 fill-current"></i> <span id="text-start">시작</span>
+        </button>
+        <button id="btn-reset" onclick="resetTimer()" class="py-4 px-6 rounded-2xl bg-slate-200 dark:bg-neutral-800 hover:bg-slate-300 dark:hover:bg-neutral-700 text-slate-700 dark:text-neutral-300 font-bold text-lg md:text-xl transition flex items-center justify-center gap-1">
+          <i data-lucide="rotate-ccw" class="w-5 h-5"></i> 초기화
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // --- 1. 상태 및 상수 선언 ---
+    let timerDuration = 300; // 초기값 5분 (300초)
+    let timerRemaining = 300;
+    let timerInterval = null;
+    let isRunning = false;
+
+    // --- 2. 실시간 시계 구현 ---
+    function updateClock() {
+      const now = new Date();
+      
+      // 날짜 및 요일 문자열 생성
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const date = String(now.getDate()).padStart(2, '0');
+      const dayNames = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+      const day = dayNames[now.getDay()];
+      
+      document.getElementById('date-display').textContent = `${year}년 ${month}월 ${date}일 ${day}`;
+
+      // 시/분/초 계산
+      let hours = now.getHours();
+      const minutes = String(now.getMinutes()).padStart(2, '0');
+      const seconds = String(now.getSeconds()).padStart(2, '0');
+      
+      // 오전 / 오후 구분
+      const ampm = hours >= 12 ? '오후' : '오전';
+      document.getElementById('ampm-display').textContent = ampm;
+
+      // 12시간제 변환 표시
+      hours = hours % 12;
+      hours = hours ? hours : 12; // 0시일 때는 12시로 표시
+      const strHours = String(hours).padStart(2, '0');
+
+      document.getElementById('clock-display').textContent = `${strHours}:${minutes}:${seconds}`;
+    }
+
+    // --- 3. 타이머 로직 구현 ---
+    function updateTimerDisplay() {
+      const display = document.getElementById('timer-display');
+      const mins = Math.floor(timerRemaining / 60);
+      const secs = timerRemaining % 60;
+      display.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+      // 10초 이하 남았을 때 시각적 경고 처리 (빨갛게 깜빡임)
+      if (isRunning && timerRemaining <= 10 && timerRemaining > 0) {
+        display.classList.add('warning-blink');
+      } else {
+        display.classList.remove('warning-blink');
+      }
+    }
+
+    function adjustTime(amount, unit) {
+      if (isRunning) return; // 타이머 작동 중에는 조절 불가
+
+      if (unit === 'm') {
+        timerDuration += amount * 60;
+      } else if (unit === 's') {
+        timerDuration += amount;
+      }
+
+      // 최소 0초, 최대 99분 59초로 보정
+      if (timerDuration < 0) timerDuration = 0;
+      if (timerDuration > 5999) timerDuration = 5999;
+
+      timerRemaining = timerDuration;
+      updateTimerDisplay();
+    }
+
+    function toggleTimer() {
+      if (isRunning) {
+        // 일시정지
+        clearInterval(timerInterval);
+        isRunning = false;
+        document.getElementById('text-start').textContent = '계속';
+        
+        // 아이콘을 플레이 아이콘으로 변경
+        const startBtn = document.getElementById('btn-start');
+        startBtn.classList.replace('bg-amber-500', 'bg-emerald-500');
+        startBtn.classList.replace('hover:bg-amber-600', 'hover:bg-emerald-600');
+        
+        const icon = startBtn.querySelector('[data-lucide]');
+        if (icon) {
+          icon.setAttribute('data-lucide', 'play');
+          lucide.createIcons();
+        }
+
+        // 일시정지 시에는 조절 패널 다시 표시 가능하도록 설정
+        document.getElementById('adjust-panel').style.opacity = '1';
+        document.getElementById('adjust-panel').style.pointerEvents = 'auto';
+      } else {
+        if (timerRemaining <= 0) return; // 남은 시간이 없으면 시작 불가
+
+        // 시작
+        isRunning = true;
+        document.getElementById('text-start').textContent = '일시정지';
+        
+        const startBtn = document.getElementById('btn-start');
+        startBtn.classList.replace('bg-emerald-500', 'bg-amber-500');
+        startBtn.classList.replace('hover:bg-emerald-600', 'hover:bg-amber-600');
+        
+        const icon = startBtn.querySelector('[data-lucide]');
+        if (icon) {
+          icon.setAttribute('data-lucide', 'pause');
+          lucide.createIcons();
+        }
+
+        // 타이머 진행 시 조절 패널 조작 비활성화 및 살짝 투명화 처리
+        document.getElementById('adjust-panel').style.opacity = '0.4';
+        document.getElementById('adjust-panel').style.pointerEvents = 'none';
+
+        timerInterval = setInterval(() => {
+          if (timerRemaining > 0) {
+            timerRemaining--;
+            updateTimerDisplay();
+          } else {
+            // 타이머 종료 시점
+            handleTimerComplete();
+          }
+        }, 1000);
+      }
+    }
+
+    function resetTimer() {
+      clearInterval(timerInterval);
+      isRunning = false;
+      timerRemaining = timerDuration;
+      
+      // UI 복구
+      document.getElementById('text-start').textContent = '시작';
+      const startBtn = document.getElementById('btn-start');
+      startBtn.className = "flex-1 py-4 px-6 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white font-bold text-xl md:text-2xl transition shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2";
+      
+      const icon = startBtn.querySelector('[data-lucide]');
+      if (icon) {
+        icon.setAttribute('data-lucide', 'play');
+        lucide.createIcons();
+      }
+
+      document.getElementById('adjust-panel').style.opacity = '1';
+      document.getElementById('adjust-panel').style.pointerEvents = 'auto';
+
+      updateTimerDisplay();
+    }
+
+    // --- 4. 학교 종소리 알림음 생성 (Web Audio API 활용) ---
+    // 외부 오디오 파일 링크 없이도 완벽하게 작동하는 "솔-미-레-도" 형태의 학교 종소리 신디사이저 구현
+    function playSchoolBell() {
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioContext();
+        
+        // 종소리 주파수 정의 (솔 - 미 - 레 - 도)
+        const notes = [392.00, 329.63, 293.66, 261.63]; 
+        const duration = 0.8; // 각 음의 길이
+        const delay = 0.7;    // 음 사이 간격
+
+        notes.forEach((freq, index) => {
+          const startTime = ctx.currentTime + (index * delay);
+          
+          // 메인 오실레이터 (부드러운 종소리를 위해 사인파와 삼각파 조합)
+          const osc1 = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          const gainNode = ctx.createGain();
+
+          osc1.type = 'sine';
+          osc1.frequency.setValueAtTime(freq, startTime);
+          
+          osc2.type = 'triangle';
+          osc2.frequency.setValueAtTime(freq * 2, startTime); // 배음 추가로 풍성한 소리 구현
+
+          // 소리가 서서히 줄어드는 Envelope 구현 (실제 벨소리 효과)
+          gainNode.gain.setValueAtTime(0, startTime);
+          gainNode.gain.linearRampToValueAtTime(0.3, startTime + 0.05); // Attack
+          gainNode.gain.exponentialRampToValueAtTime(0.001, startTime + duration); // Decay & Release
+
+          osc1.connect(gainNode);
+          osc2.connect(gainNode);
+          gainNode.connect(ctx.destination);
+
+          osc1.start(startTime);
+          osc2.start(startTime);
+
+          osc1.stop(startTime + duration);
+          osc2.stop(startTime + duration);
+        });
+
+      } catch (e) {
+        console.error("오디오 지원하지 않는 브라우저이거나 사용자 인터랙션이 필요합니다:", e);
+      }
+    }
+
+    function handleTimerComplete() {
+      clearInterval(timerInterval);
+      isRunning = false;
+      playSchoolBell(); // 알림음 재생
+      
+      // 깜빡임 멈추고 붉은색 상태 유지
+      const display = document.getElementById('timer-display');
+      display.classList.remove('warning-blink');
+      display.classList.add('text-red-500', 'dark:text-red-400');
+
+      // 리셋 알림을 위한 짧은 애니메이션 후 복구 준비
+      setTimeout(() => {
+        display.classList.remove('text-red-500', 'dark:text-red-400');
+        resetTimer();
+      }, 4000);
+    }
+
+    // --- 5. 다크 모드 & 라이트 모드 제어 ---
+    function initTheme() {
+      // 시스템 테마 설정 감지 또는 노션 환경 감지
+      const isDarkSystem = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      
+      // 노션은 기본적으로 body 클래스나 부모 프레임 구조에 맞춰 테마가 변경되므로 미디어 쿼리를 기본으로 활용합니다.
+      if (isDarkSystem) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.contains('dark');
+      if (isDark) {
+        document.documentElement.classList.remove('dark');
+      } else {
+        document.documentElement.classList.add('dark');
+      }
+    }
+
+    // 시스템 테마 변경 실시간 감지 리스너
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+      if (e.matches) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    });
+
+    // --- 6. 초기화 및 이벤트 연결 ---
+    window.onload = function() {
+      // 1. 아이콘 로드
+      lucide.createIcons();
+      
+      // 2. 테마 초기화
+      initTheme();
+
+      // 3. 실시간 시계 루프 시작
+      updateClock();
+      setInterval(updateClock, 1000);
+
+      // 4. 타이머 화면 초기 상태 업데이트
+      updateTimerDisplay();
+    }
+  </script>
+</body>
+</html>
